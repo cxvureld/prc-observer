@@ -3,10 +3,11 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 
 // Структура для парсинга JSON-RPC ответа на запрос номера блока
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 pub struct RpcResponse {
     pub jsonrpc: String,
-    pub result: Option<String>, // Номер блока возвращается в HEX (например, "0x112a9b")
+    pub result: Option<String>,
     pub error: Option<RpcError>,
 }
 
@@ -16,8 +17,9 @@ pub struct RpcError {
     pub message: String,
 }
 
-// Метрики конкретной RPC-ноды, которые мы будем собирать
-#[derive(Debug, Clone, Serialize)]
+// Метрики конкретной RPC-ноды
+// Добавили Deserialize в макрос derive ниже, чтобы базу данных не штормило
+#[derive(Debug, Clone, Serialize, Deserialize)] 
 pub struct NodeMetrics {
     pub url: String,
     pub is_alive: bool,

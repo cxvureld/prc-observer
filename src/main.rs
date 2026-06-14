@@ -3,18 +3,31 @@ mod network;
 
 #[tokio::main]
 async fn main() {
-    println!("=== Web3 RPC Observer Core Initialized ===");
+    println!("=== Web3 RPC Observer: Multi-Threading Pool ===");
 
-    // Возьмем для теста публичную ноду Arbitrum One (они обычно быстрые)
-    let test_url = "https://arb1.arbitrum.io/rpc";
+    // Список нод: быстрые, медленные и одна мертвая для проверки таймаута
+    let nodes_to_check = vec![
+        "https://arb1.arbitrum.io/rpc".to_string(),          // Arbitrum
+        "https://eth.llamarpc.com".to_string(),             // Ethereum Llama
+        "https://rpc.ankr.com/eth".to_string(),             // Ankr
+        "https://this-is-a-dead-rpc-node.com".to_string(),  // Мертвая нода
+    ];
+
+    println!("Starting concurrent health checks for {} nodes...", nodes_to_check.len());
     
-    println!("Checking node: {}", test_url);
-    let metrics = network::crate_node_checker(test_url).await;
+    // Запускаем наш многопоточный движок
+    let metrics_pool = network::check_all_nodes(nodes_to_check).await;
 
-    println!("\n--- Results ---");
-    println!("URL: {}", metrics.url);
-    println!("Alive: {}", metrics.is_alive);
-    println!("Latency: {:?}", metrics.latency);
-    println!("Latest Block: {}", metrics.last_block);
-    println!("Checked at: {}", metrics.last_checked);
+    println!("\n================ POOL REPORT ================");
+    for metrics in metrics_pool {
+        if metrics.is_alive {
+            println!(
+                "🟢 [ONLINE] | Latency: {:7?} | Block: {:10} | URL: {}",
+                metrics.latency, metrics.last_block, metrics.url
+            );
+        } else {
+            println!("🔴 [DEAD]   | Latency: {:7?} | URL: {}", metrics.latency, metrics.url);
+        }
+    }
+    println!("=============================================");
 }

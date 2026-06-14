@@ -2,8 +2,10 @@ use crate::types::{NodeMetrics, RpcResponse};
 use std::time::Instant;
 use chrono::Utc;
 use serde_json::json;
+use tokio::sync::mpsc;
 
-pub async crate_node_checker(url: &str) -> NodeMetrics {
+/// Проверяет состояние одной конкретной RPC-ноды
+pub async fn crate_node_checker(url: &str) -> NodeMetrics {
     let client = reqwest::Client::new();
     
     // Формируем стандартный JSON-RPC запрос для Ethereum
@@ -49,7 +51,37 @@ pub async crate_node_checker(url: &str) -> NodeMetrics {
     }
 }
 
-// Добавим вспомогательный метод для обработки ошибок в типах данных
+/// Функция запускает параллельный опрос всех переданных нод.
+/// Использует MPSC-канал для сбора метрик по мере их готовности.
+pub async fn check_all_nodes(urls: Vec<String>) -> Vec<NodeMetrics> {
+    // Создаем асинхронный канал. Размер буфера равен количеству нод.
+    let (tx, mut rx) = mpsc::channel(urls.len());
+    let mut results = Vec::with_capacity(urls.len());
+
+    // Перебираем URL и для каждого запускаем отдельную задачу в бэкграунде Tokio
+    for url in urls {
+        let tx_clone = tx.clone();
+        
+        tokio::spawn(async move {
+            let metrics = crate_node_checker(&url).await;
+            // Отправляем результат обратно в главный поток
+            let _ = tx_clone.send(metrics).await;
+        });
+    }
+
+    // Важный нюанс: дропаем изначальный передатчик.
+    // Если этого не сделать, цикл rx.recv() ниже зависнет навсегда.
+    drop(tx);
+
+    // Собираем метрики из канала по мере того, как ноды отвечают
+    while let Some(metrics) = rx.recv().await {
+        results.push(metrics);
+    }
+
+    results
+}
+
+// Вспомогательный метод для обработки ошибок в типах данных
 impl NodeMetrics {
     fn fallback_error(url: &str, latency: std::time::Duration) -> Self {
         NodeMetrics {
